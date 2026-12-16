@@ -1,0 +1,12 @@
+import {createApp} from "vue"
+import App from "./App.vue"
+import "element-plus/theme-chalk/el-button.css"
+import "element-plus/theme-chalk/el-icon.css"
+import "element-plus/theme-chalk/el-overlay.css"
+import "element-plus/theme-chalk/el-message-box.css"
+import "element-plus/theme-chalk/el-pagination.css"
+import "element-plus/theme-chalk/el-tabs.css"
+import "./sincgars-theme.css"
+import "./sincgars-element.css"
+import "./layout.css"
+createApp(App).mount("#app")
