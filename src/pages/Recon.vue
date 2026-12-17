@@ -13,8 +13,8 @@
         <table id="signalTable">
           <thead>
             <tr>
-              <th>序号</th><th>时间</th><th>频点(kHz)</th><th>带宽(kHz)</th><th>识别状态</th><th>射频通道号</th>
-              <th>符号速率(kbps)</th><th>载波类型</th><th>信道规格</th><th>帧类型</th>
+              <th>序号</th><th>时间</th><th>载波频率</th><th>带宽(kHz)</th><th>识别状态</th><th>AD通道号</th>
+              <th>符号速率(kbps)</th><th>码率</th><th>载波类型</th><th>信道规格</th><th>帧类型</th>
               <th>信噪比(dB)</th><th>电平(dBm)</th>
             </tr>
           </thead>

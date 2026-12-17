@@ -262,6 +262,7 @@ CREATE TABLE IF NOT EXISTS `rf_config` (
   `ch` INT NOT NULL COMMENT '通道号',
   `enabled` BIT(1) NOT NULL DEFAULT b'1' COMMENT '是否启用',
   `lo_freq` DOUBLE NOT NULL COMMENT '本振 MHz',
+  `freq_offset` DOUBLE NOT NULL DEFAULT 0 COMMENT '频偏 Hz',
   `gain` DOUBLE NOT NULL COMMENT '增益 dB',
   `cepstrum` BIT(1) NOT NULL DEFAULT b'0' COMMENT '倒谱开关',
   PRIMARY KEY (`ch`)
@@ -493,15 +494,15 @@ INSERT IGNORE INTO `storage_config` (`id`, `store_on`, `log_keep`, `log_check`, 
   (1, b'1', 30, 1440, 3, 1440, '2026-12-15 08:00:00');
 
 -- 射频配置（8 路）
-INSERT IGNORE INTO `rf_config` (`ch`, `enabled`, `lo_freq`, `gain`, `cepstrum`) VALUES
-  (1, b'1', 2450, 0, b'0'),
-  (2, b'1', 2450, 0, b'0'),
-  (3, b'1', 2450, 0, b'0'),
-  (4, b'1', 2450, 0, b'0'),
-  (5, b'1', 2450, 0, b'0'),
-  (6, b'1', 2450, 0, b'0'),
-  (7, b'1', 2450, 0, b'0'),
-  (8, b'1', 2450, 0, b'0');
+INSERT IGNORE INTO `rf_config` (`ch`, `enabled`, `lo_freq`, `freq_offset`, `gain`, `cepstrum`) VALUES
+  (1, b'1', 2450, 0, 0, b'0'),
+  (2, b'1', 2450, 0, 0, b'0'),
+  (3, b'1', 2450, 0, 0, b'0'),
+  (4, b'1', 2450, 0, 0, b'0'),
+  (5, b'1', 2450, 0, 0, b'0'),
+  (6, b'1', 2450, 0, 0, b'0'),
+  (7, b'1', 2450, 0, 0, b'0'),
+  (8, b'1', 2450, 0, 0, b'0');
 
 -- 服务器状态日志
 INSERT IGNORE INTO `state_log` (`id`, `log_time`, `obj`, `type`, `param`, `result`) VALUES

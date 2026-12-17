@@ -1,5 +1,6 @@
 package com.demodulator.link;
 
+import com.demodulator.device.DeviceTcpProperties;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -28,7 +29,11 @@ public class LinkRegistry {
         DESCRIPTORS.put("packet", new String[] {"报文结果", "TCP", "10.10.20.31:9105"});
         DESCRIPTORS.put("parse", new String[] {"报文解析", "WebSocket", "ws://localhost:8080/ws/parse"});
         DESCRIPTORS.put("audit", new String[] {"自动侦察日志", "WebSocket", "ws://localhost:8080/ws/recon-log"});
-        DESCRIPTORS.put("command", new String[] {"配置下发", "TCP", "10.10.20.31:9104"});
+    }
+
+    /** 配置下发端点取自 device.tcp 配置（application.yml 可自定义） */
+    public LinkRegistry(DeviceTcpProperties tcpProperties) {
+        DESCRIPTORS.put("command", new String[] {"配置下发", "TCP", tcpProperties.endpoint()});
     }
 
     private final Map<String, AtomicLong> counters = new ConcurrentHashMap<>();

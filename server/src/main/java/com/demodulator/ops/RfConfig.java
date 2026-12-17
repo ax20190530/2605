@@ -7,7 +7,7 @@ import javax.persistence.Id;
 import javax.persistence.Table;
 
 /**
- * 射频配置：本振、增益、倒谱按 8 个通道独立配置
+ * AD配置：本振、频偏、增益、倒谱按 8 个通道独立配置
  */
 @Entity
 @Table(name = "rf_config")
@@ -24,6 +24,11 @@ public class RfConfig {
     @JsonProperty("lo")
     @Column(name = "lo_freq", nullable = false)
     private Double lo;
+
+    /** 频偏 Hz */
+    @JsonProperty("freqOffset")
+    @Column(name = "freq_offset", nullable = false)
+    private Double freqOffset = 0.0;
 
     @Column(name = "gain", nullable = false)
     private Double gain = 0.0;
@@ -53,6 +58,14 @@ public class RfConfig {
 
     public void setLo(Double lo) {
         this.lo = lo;
+    }
+
+    public Double getFreqOffset() {
+        return freqOffset;
+    }
+
+    public void setFreqOffset(Double freqOffset) {
+        this.freqOffset = freqOffset;
     }
 
     public Double getGain() {

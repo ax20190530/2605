@@ -67,8 +67,8 @@
       </div>
       <div class="panel" id="rfPanel">
         <div class="panel-head">
-          <span class="panel-title">射频配置</span>
-          <span class="hint auto">本振、增益、倒谱按通道独立配置，支持全选</span>
+          <span class="panel-title">AD配置</span>
+          <span class="hint auto">本振、频偏、增益、倒谱按通道独立配置，支持全选</span>
         </div>
         <LinkBar k="command" note="配置参数通过 TCP 指令通道下发至设备" />
         <div class="rf-body" v-if="rfLoaded">
@@ -77,7 +77,7 @@
               <thead>
                 <tr>
                   <th class="rf-check"><label class="radio"><input type="checkbox" id="rfAll" v-model="rfAll"><span>全选</span></label></th>
-                  <th>通道</th><th>本振(MHz)</th><th>增益(dB)</th><th>倒谱</th>
+                  <th>通道</th><th>本振(MHz)</th><th>频偏(Hz)</th><th>增益(dB)</th><th>倒谱</th>
                 </tr>
               </thead>
               <tbody>
@@ -85,6 +85,7 @@
                   <td class="rf-check"><input type="checkbox" :aria-label="'通道'+c.ch+'启用'" v-model="c.on"></td>
                   <td>通道 {{c.ch}}</td>
                   <td><input type="number" :aria-label="'通道'+c.ch+'本振'" v-model.number="c.lo" :disabled="!c.on" step="any"></td>
+                  <td><input type="number" :aria-label="'通道'+c.ch+'频偏'" v-model.number="c.freqOffset" :disabled="!c.on" step="1"></td>
                   <td><input type="number" :aria-label="'通道'+c.ch+'增益'" v-model.number="c.gain" :disabled="!c.on" step="0.5"></td>
                   <td class="rf-cep">
                     <label class="switch">
@@ -192,8 +193,8 @@ async function resetStore() {
   operationLog('数据管理','INFO','数据存储参数已恢复为默认值')
 }
 
-/* 射频配置：本振、增益、倒谱按 8 个通道独立配置——初始为空，只展示后端返回的配置 */
-const RF_DEFAULT = { lo:2450, gain:0, cepstrum:false }
+/* AD配置：本振、频偏、增益、倒谱按 8 个通道独立配置——初始为空，只展示后端返回的配置 */
+const RF_DEFAULT = { lo:2450, freqOffset:0, gain:0, cepstrum:false }
 const rfLoaded = ref(false)
 const rfChannels = reactive([])
 const rfAll = computed({
@@ -207,7 +208,7 @@ async function applyRf() {
   if (LIVE) {
     try {
       const result = await opsApi.applyRf(rfChannels.map(c => ({
-        ch: c.ch, enabled: c.on, lo: c.lo, gain: c.gain, cepstrum: c.cepstrum
+        ch: c.ch, enabled: c.on, lo: c.lo, freqOffset: c.freqOffset, gain: c.gain, cepstrum: c.cepstrum
       })))
       if (Array.isArray(result?.configs)) {
         result.configs.forEach(cfg => {
@@ -215,6 +216,7 @@ async function applyRf() {
           if (target) {
             target.on = cfg.enabled !== false
             target.lo = cfg.lo
+            target.freqOffset = cfg.freqOffset ?? 0
             target.gain = cfg.gain
             target.cepstrum = !!cfg.cepstrum
           }
@@ -228,7 +230,7 @@ async function applyRf() {
     return
   }
   operationLog('射频配置','INFO', on.length
-    ? `射频配置已应用：${on.map(c => `通道${c.ch} 本振 ${c.lo} MHz / 增益 ${c.gain} dB / 倒谱 ${c.cepstrum ? '开' : '关'}`).join('，')}`
+    ? `射频配置已应用：${on.map(c => `通道${c.ch} 本振 ${c.lo} MHz / 频偏 ${c.freqOffset ?? 0} Hz / 增益 ${c.gain} dB / 倒谱 ${c.cepstrum ? '开' : '关'}`).join('，')}`
     : '射频配置已应用：无启用通道')
   /* 经 TCP 指令通道下发至设备 */
   markCommand('sending', '射频配置下发中')
@@ -239,7 +241,7 @@ async function resetRf() {
     const configs = await opsApi.resetRf()
     if (Array.isArray(configs)) {
       rfChannels.splice(0, rfChannels.length, ...configs.map(cfg => ({
-        ch: cfg.ch, on: cfg.enabled !== false, lo: cfg.lo, gain: cfg.gain, cepstrum: !!cfg.cepstrum
+        ch: cfg.ch, on: cfg.enabled !== false, lo: cfg.lo, freqOffset: cfg.freqOffset ?? 0, gain: cfg.gain, cepstrum: !!cfg.cepstrum
       })))
     }
   } catch (err) {
@@ -270,7 +272,7 @@ async function loadLiveConfig() {
     const configs = await opsApi.rfConfigs()
     if (Array.isArray(configs)) {
       rfChannels.splice(0, rfChannels.length, ...configs.map(cfg => ({
-        ch: cfg.ch, on: cfg.enabled !== false, lo: cfg.lo, gain: cfg.gain, cepstrum: !!cfg.cepstrum
+        ch: cfg.ch, on: cfg.enabled !== false, lo: cfg.lo, freqOffset: cfg.freqOffset ?? 0, gain: cfg.gain, cepstrum: !!cfg.cepstrum
       })))
       rfLoaded.value = true
     } else {

@@ -10,10 +10,11 @@
         <table id="channelTable">
           <thead>
             <tr>
-              <th>通道号</th><th>通道类型</th><th>中心频点(kHz)</th><th>符号速率(kbps)</th><th>码率</th><th>明密状态</th>
-              <th>载波类型</th><th>信道规格</th><th>帧类型</th><th>信噪比(dB)</th><th>电平(dBm)</th>
-              <th>误码率</th><th>帧计数</th><th>CRC通过率</th><th>频偏(Hz)</th>
-              <th>射频通道号</th><th>是否嵌入信道</th><th>是否Transec</th>
+              <th>控守通道号</th><th>通道类型</th><th>中心频点(kHz)</th><th>符号速率(kbps)</th><th>码率</th><th>明密状态</th>
+              <th>解调状态</th><th>译码状态</th>
+              <th>载波类型</th><th>信道规格</th><th>帧类型</th><th>信噪比(dB)</th><th>频偏(Hz)</th>
+              <th>误码率</th><th>帧计数</th><th>CRC通过率</th><th>电平(dBm)</th>
+              <th>AD通道号</th><th>是否嵌入信道</th><th>是否Transec</th>
             </tr>
           </thead>
           <tbody></tbody>

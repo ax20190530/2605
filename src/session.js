@@ -146,9 +146,15 @@ const normChannel = c => ({
   sizeGB: c.sizeGB ?? 10, timeMin: c.timeMin ?? 30
 });
 
+/* 码率（编码率，1/2 分数格式）：优先使用后端字段；后端尚未返回时按 AD 通道号给演示兜底值，
+ * 取值与 channel 表种子码率（1/2、3/4、2/3、1/3）保持同一口径 */
+const SIGNAL_CODE_RATES = { 1: '1/2', 2: '3/4', 3: '2/3', 4: '1/3', 5: '2/3', 6: '3/4', 7: '1/2', 8: '5/6' };
+const signalCodeRate = s => (s.codeRate ?? SIGNAL_CODE_RATES[s.rf] ?? '1/2');
+
 const normSignal = s => ({
   id: s.id, rf: s.rf, freq: s.freq, bw: s.bw, sym: s.sym, carrier: s.carrier,
   spec: s.spec, frame: s.frame, snr: s.snr, level: s.level, status: s.status,
+  codeRate: signalCodeRate(s),
   date: s.date || nowFull()
 });
 
@@ -905,6 +911,7 @@ function renderSignalTable() {
       <td>${statusBadgeForRecog(s.status)}</td>
       <td>${s.rf}</td>
       <td>${s.sym}</td>
+      <td>${s.codeRate}</td>
       <td>${s.carrier}</td>
       <td>${s.spec}</td>
       <td>${s.frame}</td>
@@ -1134,7 +1141,7 @@ const scoutMask = $('#scoutMask');let scoutEditId = null;
 
 function fillScoutRfSelect(sel, val) {
   sel.innerHTML = Array.from({ length: 8 }, (_, i) =>
-    `<option value="${i + 1}" ${i + 1 === val ? 'selected' : ''}>射频通道 ${i + 1}</option>`).join('');
+    `<option value="${i + 1}" ${i + 1 === val ? 'selected' : ''}>AD通道 ${i + 1}</option>`).join('');
 }
 
 function openScoutModal(rec) {
@@ -1293,15 +1300,17 @@ function renderChannelTable() {
       <td>${noFreq? '-' : c.sRate}</td>
       <td>${noFreq || !c.codeRate ? '-' : c.codeRate}</td>
       <td><span class="sec-tag${c.secState === '密' ? ' is-mi' : c.secState === '明' ? ' is-ming' : ''}">${c.secState}</span></td>
+      <td><span class="sec-tag${c.demod ? ' is-ming' : ''}">${c.demod ? '锁定' : '失锁'}</span></td>
+      <td><span class="sec-tag${c.decode ? ' is-ming' : ''}">${c.decode ? '锁定' : '失锁'}</span></td>
       <td>${sig ? cell(sig.carrier) : '-'}</td>
       <td>${sig ? cell(sig.spec) : '-'}</td>
       <td>${sig ? cell(sig.frame) : '-'}</td>
       <td>${sig ? cell(sig.snr) : '-'}</td>
-      <td>${sig ? cell(sig.level) : '-'}</td>
+      <td>${c.offset}</td>
       <td>${c.ber}</td>
       <td>${c.frames}</td>
       <td>${c.crc}</td>
-      <td>${c.offset}</td>
+      <td>${sig ? cell(sig.level) : '-'}</td>
       <td>${c.rf}</td>
       <td>${c.embed}</td>
       <td>${c.transec}</td>
@@ -1381,12 +1390,11 @@ $('#channelTable').addEventListener('click', e => {
  * ============================================================ */
 const modalMask = $('#modalMask');
 
-/* 弹框内仅通道号可切换，其余参数按所选通道回显 */
+/* 控守通道号在弹框中固定不可切换，AD通道号/中心频点/符号速率可编辑；切换通道时按所选通道回显 */
 function fillChannelFields(ch) {
   const c = channelData[ch - 1] || {};
   $('#mRf').value        = String(c.rf && c.rf !== '-' ? c.rf : 1);
   writeFrequency('mFreq', c.freq ?? '');
-  $('#mGain').value      = c.gain ?? 0;
   $('#mSymRate').value   = c.sRate ?? '';
 }
 $('#mChannel').addEventListener('change', () => fillChannelFields(+$('#mChannel').value));
@@ -1394,16 +1402,15 @@ $('#mChannel').addEventListener('change', () => fillChannelFields(+$('#mChannel'
 function openChannelModal(opts) {
   const sel = $('#mChannel');
   sel.innerHTML = channelData.map(c =>
-    `<option value="${c.ch}">通道 ${c.ch}${c.freq != null ? '（已配置 ' + c.freq + ' kHz）' : ''}</option>`).join('');
+    `<option value="${c.ch}">控守通道 ${c.ch}${c.freq != null ? '（已配置 ' + c.freq + ' kHz）' : ''}</option>`).join('');
   sel.value = String(opts.ch ?? 0);
 
   const rsel = $('#mRf');
   rsel.innerHTML = Array.from({ length: 8 }, (_, i) =>
-    `<option value="${i + 1}">射频通道 ${i + 1}</option>`).join('');
+    `<option value="${i + 1}">AD通道 ${i + 1}</option>`).join('');
   rsel.value = String(opts.rf ?? 1);
 
   writeFrequency('mFreq', opts.freq ?? '');
-  $('#mGain').value      = opts.gain ?? 0;
   $('#mSymRate').value   = opts.sRate ?? '';
   modalMask.classList.add('show');
 }
@@ -1545,7 +1552,6 @@ $('#modalOk').onclick = async () => {
   const rf = +$('#mRf').value;
   const freqRaw = readFrequency('mFreq');
   const freq = freqRaw === '' ? null : +freqRaw;
-  const gain = +$('#mGain').value || 0;
   const sRateRaw = $('#mSymRate').value;
   const sRate = sRateRaw === '' ? null : +sRateRaw;
 
@@ -1554,7 +1560,8 @@ $('#modalOk').onclick = async () => {
 
   if (LIVE) {
     try {
-      Object.assign(c, normChannel(await api.channel.updateChannel(ch, {rf, freq, gain, sRate})));
+      /* 增益项已从弹窗移除：保存时回传当前通道已有增益，避免旧版后端把缺省 gain 重置为 0 */
+      Object.assign(c, normChannel(await api.channel.updateChannel(ch, {rf, freq, gain: c.gain ?? 0, sRate})));
       syncChannelViews();
       closeChannelModal();
       return;
@@ -1562,7 +1569,6 @@ $('#modalOk').onclick = async () => {
   }
 
   c.freq    = freq;
-  c.gain    = gain;
   c.rf      = String(rf);
   c.sRate   = sRate;
   if (freq != null) {
@@ -1581,7 +1587,7 @@ $('#modalOk').onclick = async () => {
   }
   syncChannelViews();
   closeChannelModal();
-  pushLog('通道配置', 'INFO', `通道 ${ch} 参数已更新：频点 ${freq == null ? '空' : freq + ' kHz'}，增益 ${gain} dB`);
+  pushLog('通道配置', 'INFO', `通道 ${ch} 参数已更新：频点 ${freq == null ? '空' : freq + ' kHz'}`);
 };
 
 /* ============================================================
@@ -1734,7 +1740,7 @@ function drawConstellation(canvas, carrier, snr) {
 function openConstellation(sig) {
   $('#constTitle').textContent = `星座图 · 信号 #${sig.id}`;
   $('#constInfo').innerHTML = `
-    <div>射频通道号：<b>${sig.rf}</b></div>
+    <div>AD通道号：<b>${sig.rf}</b></div>
     <div>中心频点：<b>${sig.freq} kHz</b></div>
     <div>载波类型：<b>${sig.carrier}</b></div>
     <div>符号速率：<b>${sig.sym} kbps</b></div>

@@ -22,7 +22,7 @@
             <tr>
               <th>序号</th><th>记录时间</th><th>中心频点(kHz)</th><th>带宽(kHz)</th><th>符号速率(kbps)</th>
               <th>载波类型</th><th>信道规格</th><th>帧类型</th><th>信噪比(dB)</th><th>电平(dB)</th>
-              <th>射频通道号</th><th>名单状态</th><th>备注</th><th>操作</th>
+              <th>AD通道号</th><th>名单状态</th><th>备注</th><th>操作</th>
             </tr>
           </thead>
           <tbody></tbody>

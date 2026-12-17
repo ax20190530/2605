@@ -66,11 +66,10 @@
   <div class="modal">
     <div class="modal-head">通道参数配置<span class="modal-close" id="modalClose">✕</span></div>
     <div class="modal-body">
-      <div class="form-row"><label>通道号</label><select id="mChannel"></select></div>
-      <div class="form-row"><label>射频通道号</label><select id="mRf" disabled></select></div>
-      <div class="form-row"><label>中心频点</label><input id="mFreq" type="number" step="any" disabled><select aria-label="中心频点单位" data-freq-unit="mFreq" disabled><option>Hz</option><option selected>kHz</option><option>MHz</option></select></div>
-      <div class="form-row"><label>增益(dB)</label><input id="mGain" type="number" step="1" value="0" disabled></div>
-      <div class="form-row"><label>符号速率(kbps)</label><input id="mSymRate" type="number" min="0" step="any" placeholder="请输入符号速率" disabled></div>
+      <div class="form-row"><label>控守通道号</label><select id="mChannel" disabled></select></div>
+      <div class="form-row"><label>AD通道号</label><select id="mRf"></select></div>
+      <div class="form-row"><label>中心频点</label><input id="mFreq" type="number" step="any"><select aria-label="中心频点单位" data-freq-unit="mFreq"><option>Hz</option><option selected>kHz</option><option>MHz</option></select></div>
+      <div class="form-row"><label>符号速率(kbps)</label><input id="mSymRate" type="number" min="0" step="any" placeholder="请输入符号速率"></div>
     </div>
     <div class="modal-foot">
       <button class="btn" id="modalCancel">取消</button>
@@ -127,7 +126,7 @@
   <div class="modal" style="width:460px">
     <div class="modal-head">通道采集配置<span class="modal-close" id="collectClose">✕</span></div>
     <div class="modal-body">
-      <div class="form-row"><label>通道号</label><input id="cChannel" disabled></div>
+      <div class="form-row"><label>控守通道号</label><input id="cChannel" disabled></div>
       <div class="form-row"><label>解调采集</label>
         <label class="switch"><input type="checkbox" id="cDemod"><span class="track"></span><span class="switch-label">开启解调采集</span></label>
       </div>
@@ -167,7 +166,7 @@
         </div>
         <div class="list-table-wrap">
           <table id="redListTable">
-            <thead><tr><th>序号</th><th>中心频点(kHz)</th><th>射频通道号</th><th>载波类型</th><th>操作</th></tr></thead>
+            <thead><tr><th>序号</th><th>中心频点(kHz)</th><th>AD通道号</th><th>载波类型</th><th>操作</th></tr></thead>
             <tbody></tbody>
           </table>
         </div>
@@ -179,7 +178,7 @@
         </div>
         <div class="list-table-wrap">
           <table id="whiteListTable">
-            <thead><tr><th>序号</th><th>中心频点(kHz)</th><th>射频通道号</th><th>载波类型</th><th>操作</th></tr></thead>
+            <thead><tr><th>序号</th><th>中心频点(kHz)</th><th>AD通道号</th><th>载波类型</th><th>操作</th></tr></thead>
             <tbody></tbody>
           </table>
         </div>
@@ -208,7 +207,7 @@
       <div class="form-row"><label>帧类型</label><input id="sFrame" type="text" placeholder="如 ITA / AH / 未知"></div>
       <div class="form-row"><label>信噪比(dB)</label><input id="sSnr" type="number" step="0.1"></div>
       <div class="form-row"><label>电平(dB)</label><input id="sLevel" type="number" step="1"></div>
-      <div class="form-row"><label>射频通道号</label><select id="sRf"></select></div>
+      <div class="form-row"><label>AD通道号</label><select id="sRf"></select></div>
       <div class="form-row"><label>识别状态</label>
         <select id="sStatus"><option>等待</option><option>识别中</option><option>已识别</option></select>
       </div>

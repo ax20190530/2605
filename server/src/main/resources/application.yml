@@ -37,3 +37,11 @@ logging:
   level:
     root: info
     com.demodulator: info
+
+# 设备 TCP 下发地址（通道参数下发等指令的 Socket 连接目标，可按环境自定义）
+device:
+  tcp:
+    host: ${DEVICE_TCP_HOST:10.10.20.31}
+    port: ${DEVICE_TCP_PORT:9104}
+    connect-timeout-ms: 1500
+    read-timeout-ms: 1500

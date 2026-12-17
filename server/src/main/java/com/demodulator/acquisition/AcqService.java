@@ -349,7 +349,7 @@ public class AcqService {
         }
         for (Integer channel : channels) {
             if (channel == null || channel < 1 || channel > ACQ_CHANNEL_TOTAL) {
-                throw new BusinessException("通道号必须在 1 ~ " + ACQ_CHANNEL_TOTAL + " 之间");
+                throw new BusinessException("控守通道号必须在 1 ~ " + ACQ_CHANNEL_TOTAL + " 之间");
             }
         }
         config.setBindChannels(channels.stream().distinct().sorted()

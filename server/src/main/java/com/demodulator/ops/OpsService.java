@@ -335,6 +335,7 @@ public class OpsService {
         public Integer ch;
         public Boolean enabled;
         public Double lo;
+        public Double freqOffset;
         public Double gain;
         public Boolean cepstrum;
 
@@ -351,6 +352,10 @@ public class OpsService {
 
         public Double lo() {
             return lo;
+        }
+
+        public Double freqOffset() {
+            return freqOffset;
         }
 
         public Double gain() {
@@ -599,6 +604,9 @@ public class OpsService {
             if (request.lo() != null) {
                 config.setLo(request.lo());
             }
+            if (request.freqOffset() != null) {
+                config.setFreqOffset(request.freqOffset());
+            }
             if (request.gain() != null) {
                 config.setGain(request.gain());
             }
@@ -609,7 +617,8 @@ public class OpsService {
         String detail = enabled.isEmpty()
                 ? "无启用通道"
                 : enabled.stream()
-                        .map(c -> "通道" + c.getCh() + " 本振 " + formatNumber(c.getLo()) + " MHz / 增益 "
+                        .map(c -> "通道" + c.getCh() + " 本振 " + formatNumber(c.getLo()) + " MHz / 频偏 "
+                                + formatNumber(c.getFreqOffset()) + " Hz / 增益 "
                                 + formatNumber(c.getGain()) + " dB / 倒谱 " + (Boolean.TRUE.equals(c.getCepstrum()) ? "开" : "关"))
                         .reduce((a, b) -> a + "，" + b)
                         .orElse("无启用通道");
@@ -625,11 +634,12 @@ public class OpsService {
         for (RfConfig config : configs) {
             config.setEnabled(true);
             config.setLo(2450.0);
+            config.setFreqOffset(0.0);
             config.setGain(0.0);
             config.setCepstrum(false);
         }
         List<RfConfig> saved = rfRepository.saveAll(configs);
-        logService.record("射频配置", "INFO", "射频配置已恢复为默认：本振 2450 MHz，增益 0 dB，倒谱全部关闭");
+        logService.record("射频配置", "INFO", "射频配置已恢复为默认：本振 2450 MHz，频偏 0 Hz，增益 0 dB，倒谱全部关闭");
         return saved;
     }
 

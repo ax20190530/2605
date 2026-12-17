@@ -1,6 +1,7 @@
 package com.demodulator.channel;
 
 import com.demodulator.common.BusinessException;
+import com.demodulator.device.DeviceCommandService;
 import com.demodulator.log.LogService;
 import com.demodulator.recon.ReconSignal;
 import com.demodulator.recon.ReconSignalRepository;
@@ -20,12 +21,14 @@ public class ChannelService {
     private final ChannelRepository channelRepository;
     private final ReconSignalRepository reconSignalRepository;
     private final LogService logService;
+    private final DeviceCommandService deviceCommandService;
 
     public ChannelService(ChannelRepository channelRepository, ReconSignalRepository reconSignalRepository,
-                          LogService logService) {
+                          LogService logService, DeviceCommandService deviceCommandService) {
         this.channelRepository = channelRepository;
         this.reconSignalRepository = reconSignalRepository;
         this.logService = logService;
+        this.deviceCommandService = deviceCommandService;
     }
 
     public static class ChannelUpdateRequest {
@@ -88,6 +91,8 @@ public class ChannelService {
         } else {
             logService.record("通道配置", "INFO", "通道 " + ch + " 参数已更新：频点 " + freq + " kHz，增益 "
                     + saved.getGain() + " dB");
+            /* 通道参数已保存：按协议组包并经 TCP 下发至设备（异步，不阻塞接口） */
+            deviceCommandService.dispatchChannelConfig(saved);
         }
         return saved;
     }
