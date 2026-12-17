@@ -10,7 +10,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 
 /**
- * 日志服务：写库 + /ws/audit 实时推送。
+ * 日志服务：写库 + /ws/recon-log 实时推送。
  * 只有接口调用产生的日志才 api=true，前端通道实时日志只展示 api=true 的记录。
  */
 @Service

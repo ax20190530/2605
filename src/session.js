@@ -9,6 +9,9 @@ export const systemLogs=shallowReactive([])
 export const selectedSignalId=ref(0)
 export const spectrumRf=ref(0)
 export const sessionReady=ref(0)
+/* 频谱帧订阅：由 /ws/spectrum 推送，频谱组件挂载时注册、卸载时取消 */
+const spectrumListeners=new Set()
+export function onSpectrumFrame(listener){spectrumListeners.add(listener);return()=>spectrumListeners.delete(listener)}
 /* 顶部页签：与 App.vue 的 el-tabs 双向联动 */
 const NAV_KEY='demodulator-active-page'
 const PAGE_LABELS={
@@ -338,7 +341,10 @@ async function saveAcqConfig(ch) {
 }
 
 /* ============================================================
- *  WebSocket：/ws/audit（日志推送）、/ws/parse（解析回填）、/ws/realtime
+ *  WebSocket（每个业务模块独立端点、独立信封，channel 与端点同名）：
+ *   /ws/spectrum（频谱帧）、/ws/signals（自动侦察结果）、/ws/recon-log（自动侦察日志）、
+ *   /ws/parse（解析回填）、/ws/channel（通道控守）、/ws/packet（阅报查询）、
+ *   /ws/ops（运维运控）、/ws/links（链路状态）
  *  断线无限指数退避重连（上限 10s + 抖动），后端恢复后自动续上；页面卸载时关闭
  *  注意：Vite 代理在后端宕机时也可能先 open 再 close，onopen 仅用于状态灯，
  *  后端真实存活以 HTTP 连通状态机（connection.js）为准。
@@ -373,17 +379,17 @@ function closeLiveSockets() {
   liveClosed = true;
   liveSockets.forEach(socket => { try { socket.close(); } catch { /* 忽略 */ } });
   liveSockets = [];
-  setConnWs('audit', false);
-  setConnWs('parse', false);
-  setConnWs('realtime', false);
+  ['parse', 'spectrum', 'signals', 'recon-log', 'channel', 'packet', 'ops', 'links']
+    .forEach(name => setConnWs(name, false));
 }
 
-function onAuditPush(message) {
+/* 追加一条自动侦察日志（/ws/recon-log 的 data 部分），按类型+内容去重避免重复展示 */
+function onReconLogData(message) {
   if (!message || !message.content || conn.phase === 'offline') return;
   touchData();
-  markRx('audit');
   const duplicated = LOGS.slice(0, 6).some(item => item.type === message.type && item.content === message.content);
   if (duplicated) return;
+  markRx('audit');
   LOGS.unshift({
     time: message.time || nowFull(), level: message.level || 'INFO',
     type: message.type || '信息解析', content: message.content, api: message.api !== false
@@ -407,62 +413,91 @@ function onParsePush(message) {
   if ($('#packetTable')) renderPacketTable();
 }
 
-/* 后台 /ws/realtime 主动推送：按 topic 分发到各模块，替代前端轮询与本地模拟定时器 */
-function onRealtimePush(message) {
-  if (!message || message.channel !== 'realtime' || !message.topic) return;
-  /* 后端不可用期间忽略任何残留推送，业务区保持为空 */
-  if (conn.phase === 'offline') return;
+/* /ws/spectrum 主动推送：频谱帧（按射频通道区分），过滤后交给已挂载的频谱组件
+ * 信封：{channel:"spectrum", ts, data:[{rf,sequence,timestampMs,amplitudes}]} */
+function onSpectrumPush(message) {
+  if (!message || message.channel !== 'spectrum' || conn.phase === 'offline') return;
   touchData();
   const data = message.data;
-  switch (message.topic) {
-    case 'channel':
-      /* 24 路通道实时快照（帧计数 / 频偏） */
-      replaceChannels(data);
-      markRx('channel');
-      break;
-    case 'signals':
-      /* 自动侦察结果状态演进后的全量列表 */
-      replaceSignals(data);
-      markRx('scout');
-      break;
-    case 'packet':
-      /* 后台已接收一条新报文，实时阅报模式回到第一页刷新；解析结果另由 /ws/parse 回填 */
-      markRx('packet');
-      if (pktMode === 'live') { pktPage = 1; renderPacketTable(); }
-      break;
-    case 'ops': {
-      /* 硬件分组 + 软件运行状态快照 */
-      if (Array.isArray(data?.hardware)) {
-        HW_GROUPS.splice(0, HW_GROUPS.length, ...data.hardware);
-        renderHw();
-      }
-      if (Array.isArray(data?.software)) {
-        SW.splice(0, SW.length, ...data.software.map(s => ({
-          id: s.id, name: s.name, status: s.status, start: s.startTime || '—',
-          sec: s.durationSeconds ?? 0, cpu: s.cpu || '-', mem: s.mem || '-'
-        })));
-        renderSw();
-      }
-      break;
-    }
-    case 'links':
-      applyLinks(data);
-      break;
-    default:
-      break;
+  if (Array.isArray(data)) spectrumListeners.forEach(fn => { try { fn(data) } catch { /* 忽略单个订阅者异常 */ } });
+}
+
+/* /ws/signals 主动推送：自动侦察结果状态演进后的全量列表
+ * 信封：{channel:"signals", ts, data:[...侦察结果]} */
+function onSignalsPush(message) {
+  if (!message || message.channel !== 'signals' || conn.phase === 'offline') return;
+  touchData();
+  replaceSignals(message.data);
+  markRx('scout');
+}
+
+/* /ws/recon-log 主动推送：自动侦察日志
+ * 信封：{channel:"reconLog", ts, data:{time,level,type,content,api}} */
+function onReconLogPush(message) {
+  if (!message || message.channel !== 'reconLog' || conn.phase === 'offline') return;
+  onReconLogData(message.data);
+}
+
+/* /ws/channel 主动推送：24 路通道实时快照（帧计数 / 频偏）
+ * 信封：{channel:"channel", ts, data:[...通道]} */
+function onChannelPush(message) {
+  if (!message || message.channel !== 'channel' || conn.phase === 'offline') return;
+  touchData();
+  replaceChannels(message.data);
+  markRx('channel');
+}
+
+/* /ws/packet 主动推送：后台已接收一条新报文，实时阅报模式回到第一页刷新
+ * 信封：{channel:"packet", ts, data:{id,termId}}；解析结果另由 /ws/parse 回填 */
+function onPacketPush(message) {
+  if (!message || message.channel !== 'packet' || conn.phase === 'offline') return;
+  touchData();
+  markRx('packet');
+  if (pktMode === 'live') { pktPage = 1; renderPacketTable(); }
+}
+
+/* /ws/ops 主动推送：硬件分组 + 软件运行状态快照
+ * 信封：{channel:"ops", ts, data:{hardware,software}} */
+function onOpsPush(message) {
+  if (!message || message.channel !== 'ops' || conn.phase === 'offline') return;
+  touchData();
+  const data = message.data || {};
+  if (Array.isArray(data.hardware)) {
+    HW_GROUPS.splice(0, HW_GROUPS.length, ...data.hardware);
+    renderHw();
+  }
+  if (Array.isArray(data.software)) {
+    SW.splice(0, SW.length, ...data.software.map(s => ({
+      id: s.id, name: s.name, status: s.status, start: s.startTime || '—',
+      sec: s.durationSeconds ?? 0, cpu: s.cpu || '-', mem: s.mem || '-'
+    })));
+    renderSw();
   }
 }
 
+/* /ws/links 主动推送：数据链路登记状态列表
+ * 信封：{channel:"links", ts, data:[...链路]} */
+function onLinksPush(message) {
+  if (!message || message.channel !== 'links' || conn.phase === 'offline') return;
+  touchData();
+  applyLinks(message.data);
+}
+
 function connectLiveSockets() {
-  openLiveSocket('/ws/audit', onAuditPush);
   openLiveSocket('/ws/parse', onParsePush);
-  openLiveSocket('/ws/realtime', onRealtimePush);
+  openLiveSocket('/ws/spectrum', onSpectrumPush);
+  openLiveSocket('/ws/signals', onSignalsPush);
+  openLiveSocket('/ws/recon-log', onReconLogPush);
+  openLiveSocket('/ws/channel', onChannelPush);
+  openLiveSocket('/ws/packet', onPacketPush);
+  openLiveSocket('/ws/ops', onOpsPush);
+  openLiveSocket('/ws/links', onLinksPush);
   window.addEventListener('pagehide', closeLiveSockets);
   window.addEventListener('beforeunload', closeLiveSockets);
 }
 
 /* 在线模式初始化：首屏并行拉取各模块数据，单项失败不影响其它模块；
- * 后续实时更新全部由 /ws/realtime、/ws/audit、/ws/parse 推送驱动，不再前端轮询。
+ * 后续实时更新全部由各模块独立 WebSocket 端点（spectrum/signals/recon-log/parse/channel/packet/ops/links）推送驱动，不再前端轮询。
  * 连接治理：
  *  - 所有业务数据仅来自后端；后端不可用或断连时清空数据区并显示为空；
  *  - onRecover：断连恢复后全量重新加载；
@@ -679,7 +714,7 @@ function pushNotice(text) {
   pushLog('信号通知', 'INFO', text, false);
 }
 
-/* 出联信号通知的前端模拟定时器仅用于离线模式；在线模式由后端 RealtimeScheduler 产生并经 /ws/audit 推送 */
+/* 出联信号通知的前端模拟定时器仅用于离线模式；在线模式由后端 RealtimeScheduler 产生并经 /ws/recon-log 推送 */
 if (!LIVE) setInterval(() => {
   if (!signalList.length) return;
   const s = signalList[Math.floor(Math.random() * signalList.length)];
@@ -939,7 +974,7 @@ function tickRecognitionStatus() {
   }
   renderSignalTable();
 }
-/* 识别状态演进的前端模拟仅用于离线模式；在线模式由后端定时演进并经 /ws/realtime(topic=signals) 推送 */
+/* 识别状态演进的前端模拟仅用于离线模式；在线模式由后端定时演进并经 /ws/signals 推送 */
 if (!LIVE) setInterval(tickRecognitionStatus, 5000);
 
 /* ============================================================

@@ -17,8 +17,8 @@ server/
     │   ├── config/               鉴权拦截器注册、CORS
     │   ├── auth/                 账号、令牌、登录/登出/会话
     │   ├── log/                  统一日志服务 + 日志审计（分页/导出）
-    │   ├── ws/                   /ws/audit、/ws/parse、/ws/realtime 推送（原生 WebSocketHandler）
-    │   ├── realtime/             后台定时采集并经 /ws/realtime 主动广播各模块实时数据
+    │   ├── ws/                   /ws/spectrum、/ws/signals、/ws/recon-log、/ws/parse、/ws/channel、/ws/packet、/ws/ops、/ws/links 推送（原生 WebSocketHandler）
+    │   ├── realtime/             后台定时采集并经各独立 /ws/ 端点主动广播各模块实时数据
     │   ├── link/                 链路状态
     │   ├── command/              配置指令下发（对应前端 markCommand）
     │   ├── recon/                自动侦察结果、频谱概览、通道频段配置
@@ -343,27 +343,19 @@ Authorization: Bearer <token>
 
 | 地址 | 用途 | 触发时机 |
 | --- | --- | --- |
-| `ws://localhost:8080/ws/audit` | 自动侦察日志 / 接口调用日志 / 信号通知 | 任意接口或定时任务产生日志时实时推送 |
+| `ws://localhost:8080/ws/spectrum` | 主界面频谱图 | 后端 `RealtimeScheduler` 每 100ms 推送所有启用通道的频谱帧 |
+| `ws://localhost:8080/ws/signals` | 主界面自动侦察结果 | 后端每 5s 演进识别状态，变化后推送全量列表 |
+| `ws://localhost:8080/ws/recon-log` | 主界面自动侦察日志 | 任意接口或定时任务产生日志时推送单条日志 |
 | `ws://localhost:8080/ws/parse` | 报文解析结果 | 调用 `POST /api/packets/{id}/parse`（含后台定时收报后的自动解析）后推送 |
-| `ws://localhost:8080/ws/realtime` | 业务实时数据主动推送 | 后端 `RealtimeScheduler` 按固定节奏广播，见 8.3 |
+| `ws://localhost:8080/ws/channel` | 通道控守实时数据 | 后端 `RealtimeScheduler` 每 5s 推送 24 路通道快照 |
+| `ws://localhost:8080/ws/packet` | 阅报查询新报文通知 | 后端每 18s 接收一条新报文后推送 `{id,termId}`，解析结果另走 `/ws/parse` |
+| `ws://localhost:8080/ws/ops` | 运维运控状态 | 后端每 20s 推送硬件分组与软件运行状态快照 |
+| `ws://localhost:8080/ws/links` | 链路状态 | 后端每 10s 推送数据链路登记状态列表 |
 
 说明：`setAllowedOriginPatterns("*")`，演示环境不做握手鉴权；上行消息仅回一条
 `{"channel":"<name>","message":"received"}` 确认。
 
-### 8.1 /ws/audit 消息（单条 JSON 字符串）
-
-```json
-{
-  "channel": "audit",
-  "time": "2026-12-15 13:52:51",
-  "level": "INFO",
-  "type": "频谱配置",
-  "content": "频段配置已保存，启用 1 个通道",
-  "api": true
-}
-```
-
-### 8.2 /ws/parse 消息
+### 8.1 /ws/parse 消息
 
 ```json
 {
@@ -382,19 +374,39 @@ Authorization: Bearer <token>
 }
 ```
 
-### 8.3 /ws/realtime 消息（后台主动推送）
+### 8.2 独立端点消息信封
 
-统一信封：`{ "channel":"realtime", "topic":"...", "ts":1797..., "data":... }`，前端首屏走 HTTP、之后按 `topic` 增量刷新，不再轮询。
+各业务模块均使用独立的 `/ws/` 端点，信封统一为 `{ "channel":"<与端点同名>", "ts":1797..., "data":... }`，
+不再使用 `/ws/realtime` + `topic` 的统一信封，便于按连接定位与抓包查看：
 
-| topic | 节奏 | data |
+- `/ws/spectrum`（频谱图，100ms）：`{ "channel":"spectrum", "ts":1797..., "data":[{ "rf":1, "sequence":123, "timestampMs":1797..., "amplitudes":[...1025 点] }] }`
+- `/ws/signals`（自动侦察结果，5s 状态变化时）：`{ "channel":"signals", "ts":1797..., "data":[ /* 侦察结果全量列表 */ ] }`
+- `/ws/recon-log`（自动侦察日志，产生即推）：`{ "channel":"reconLog", "ts":1797..., "data":{ "time":"...", "level":"INFO", "type":"信号通知", "content":"...", "api":false } }`
+
+前端首屏仍走 HTTP，之后由上述端点增量刷新；自动侦察日志统一经 `/ws/recon-log` 推送。
+
+### 8.3 通道控守 / 阅报查询 / 运维运控 / 链路状态端点
+
+四个模块各自独立端点，信封中的 `channel` 与端点同名，不再有 `topic` 字段：
+
+| 端点 / channel | 节奏 | data |
 | --- | --- | --- |
-| `channel` | 5s | 24 路通道实时快照（`ChannelService.tick()` 演进帧计数/频偏） |
-| `signals` | 5s（状态变化时） | 自动侦察信号全量列表；全部识别后自动开启新一轮 |
-| `packet` | 18s | 后台新接收报文的 `{id,termId}`，解析结果另由 `/ws/parse` 推送 |
-| `ops` | 20s | `{hardware, software}` 硬件分组与软件运行状态 |
-| `links` | 10s | 数据链路登记状态列表 |
+| `/ws/channel` | 5s | 24 路通道实时快照（`ChannelService.tick()` 演进帧计数/频偏） |
+| `/ws/packet` | 18s | 后台新接收报文的 `{id,termId}`，解析结果另由 `/ws/parse` 推送 |
+| `/ws/ops` | 20s | `{hardware, software}` 硬件分组与软件运行状态 |
+| `/ws/links` | 10s | 数据链路登记状态列表 |
 
-此外每 12s 产生一条「信号通知」日志，经 `/ws/audit` 推送。节奏集中在 `com.demodulator.realtime.RealtimeScheduler` 的 `@Scheduled` 注解中，接入真实设备时只需替换各 Service 的数据生产逻辑。
+消息示例（其余端点结构相同，仅 `channel` 与 `data` 不同）：
+
+```json
+{
+  "channel": "channel",
+  "ts": 1797000000000,
+  "data": [ /* 24 路通道实时快照 */ ]
+}
+```
+
+此外每 12s 产生一条「信号通知」日志，经 `/ws/recon-log` 推送。节奏集中在 `com.demodulator.realtime.RealtimeScheduler` 的 `@Scheduled` 注解中，接入真实设备时只需替换各 Service 的数据生产逻辑。
 
 ## 9. 业务语义与实现假设
 
@@ -417,5 +429,5 @@ Authorization: Bearer <token>
 
 - **8080 被占用**：`SERVER_PORT=18080 java -jar target/demodulator-server.jar`，同时把前端链路地址中的 8080 一并调整。
 - **启动报 `Communications link failure`**：确认 MySQL 已启动、`DB_HOST/DB_PORT` 正确。
-- **页面无日志推送**：确认已连接 `/ws/audit`，并至少调用过一次产生日志的接口（如保存频段配置、一键控守）。
+- **页面无日志推送**：确认已连接 `/ws/recon-log`，并至少调用过一次产生日志的接口（如保存频段配置、一键控守）。
 - **初始数据缺失**：重新执行 `mysql ... < server/sql/init.sql`（幂等，不会覆盖已修改的业务数据）。

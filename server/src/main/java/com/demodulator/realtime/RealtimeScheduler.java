@@ -25,16 +25,17 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * 后台实时数据采集与 WebSocket 主动广播（/ws/realtime）。
+ * 后台实时数据采集与 WebSocket 主动广播，每个业务模块走独立端点与独立信封。
  *
  * <p>推送节奏与原前端轮询/模拟节奏保持一致：
  * <ul>
- *   <li>通道实时快照 5s（帧计数、频偏在 ChannelService.tick 内演进）</li>
- *   <li>侦察信号状态演进 5s（等待→识别中→已识别），仅在状态变化时广播全量</li>
- *   <li>出联信号通知 12s（api=false，经 /ws/audit 广播，与前端信号通知口径一致）</li>
- *   <li>新报文接收 18s，900ms 后完成解析（解析结果经 /ws/parse 广播）</li>
- *   <li>硬件 / 软件状态 20s</li>
- *   <li>数据链路状态 10s</li>
+ *   <li>频谱帧 100ms（/ws/spectrum，按启用通道推送 1025 点幅度曲线）</li>
+ *   <li>通道实时快照 5s（/ws/channel）</li>
+ *   <li>侦察信号状态演进 5s（/ws/signals，等待→识别中→已识别），仅在状态变化时广播全量</li>
+ *   <li>出联信号通知 12s（api=false，经 /ws/recon-log 广播，与前端信号通知口径一致）</li>
+ *   <li>新报文接收 18s（/ws/packet），900ms 后完成解析（解析结果经 /ws/parse 广播）</li>
+ *   <li>硬件 / 软件状态 20s（/ws/ops）</li>
+ *   <li>数据链路状态 10s（/ws/links）</li>
  * </ul>
  * 前端首屏仍走 HTTP 加载，之后以 WebSocket 推送增量刷新；将来接真实设备时，
  * 只需替换各 Service 的数据生产逻辑，推送通道与前端无需改动。
@@ -51,6 +52,7 @@ public class RealtimeScheduler {
     private final LinkRegistry linkRegistry;
     private final LogService logService;
     private final WsPushService wsPush;
+    private final SpectrumFrameProducer spectrumFrameProducer;
 
     /** 报文两阶段处理中，延迟执行解析的独立守护线程，避免占用 Spring 调度线程 */
     private final ScheduledExecutorService parseDelayExecutor =
@@ -66,7 +68,8 @@ public class RealtimeScheduler {
                              OpsService opsService,
                              LinkRegistry linkRegistry,
                              LogService logService,
-                             WsPushService wsPush) {
+                             WsPushService wsPush,
+                             SpectrumFrameProducer spectrumFrameProducer) {
         this.channelService = channelService;
         this.signalRepository = signalRepository;
         this.packetService = packetService;
@@ -74,15 +77,32 @@ public class RealtimeScheduler {
         this.linkRegistry = linkRegistry;
         this.logService = logService;
         this.wsPush = wsPush;
+        this.spectrumFrameProducer = spectrumFrameProducer;
     }
 
-    /** 通道实时数据：刷新帧计数/频偏并广播全量 24 路快照 */
+    /** 频谱帧：按启用通道生成幅度曲线并经 /ws/spectrum 广播，无连接时跳过计算 */
+    @Scheduled(fixedDelay = 100L, initialDelay = 4_000L)
+    public void pushSpectrum() {
+        if (!wsPush.hasSpectrumClients()) {
+            return;
+        }
+        try {
+            List<SpectrumFrameProducer.SpectrumFrame> frames = spectrumFrameProducer.nextFrames();
+            if (!frames.isEmpty()) {
+                wsPush.pushSpectrum(frames);
+            }
+        } catch (Exception ex) {
+            log.warn("频谱帧推送失败：{}", ex.getMessage());
+        }
+    }
+
+    /** 通道实时数据：刷新帧计数/频偏并经 /ws/channel 广播全量 24 路快照 */
     @Scheduled(fixedDelay = 5_000L, initialDelay = 2_000L)
     public void pushChannels() {
         try {
             List<Channel> channels = channelService.tick();
             linkRegistry.touch("channel");
-            wsPush.pushRealtime("channel", channels);
+            wsPush.pushChannel(channels);
         } catch (Exception ex) {
             log.warn("通道实时推送失败：{}", ex.getMessage());
         }
@@ -119,7 +139,9 @@ public class RealtimeScheduler {
             }
             signalRepository.save(target);
             linkRegistry.touch("scout");
-            wsPush.pushRealtime("signals", signalRepository.findAllByOrderByIdAsc());
+            if (wsPush.hasSignalsClients()) {
+                wsPush.pushSignals(signalRepository.findAllByOrderByIdAsc());
+            }
             if (restartRound) {
                 log.debug("侦察信号全部识别完成，开启新一轮侦察");
             }
@@ -128,7 +150,7 @@ public class RealtimeScheduler {
         }
     }
 
-    /** 周期性产生一条出联信号通知（写入系统日志并由 /ws/audit 实时推送） */
+    /** 周期性产生一条出联信号通知（写入系统日志并由 /ws/recon-log 实时推送） */
     @Scheduled(fixedDelay = 12_000L, initialDelay = 9_000L)
     public void pushSignalNotice() {
         try {
@@ -152,7 +174,7 @@ public class RealtimeScheduler {
             Map<String, Object> tick = new LinkedHashMap<>();
             tick.put("id", packet.getId());
             tick.put("termId", packet.getTermId());
-            wsPush.pushRealtime("packet", tick);
+            wsPush.pushPacket(tick);
 
             parseDelayExecutor.schedule(() -> {
                 try {
@@ -167,24 +189,24 @@ public class RealtimeScheduler {
         }
     }
 
-    /** 硬件分组与软件运行状态快照 */
+    /** 硬件分组与软件运行状态快照，经 /ws/ops 广播 */
     @Scheduled(fixedDelay = 20_000L, initialDelay = 12_000L)
     public void pushOps() {
         try {
             Map<String, Object> data = new LinkedHashMap<>();
             data.put("hardware", opsService.hardware());
             data.put("software", opsService.software());
-            wsPush.pushRealtime("ops", data);
+            wsPush.pushOps(data);
         } catch (Exception ex) {
             log.warn("硬件软件状态推送失败：{}", ex.getMessage());
         }
     }
 
-    /** 数据链路登记状态 */
+    /** 数据链路登记状态，经 /ws/links 广播 */
     @Scheduled(fixedDelay = 10_000L, initialDelay = 3_000L)
     public void pushLinks() {
         try {
-            wsPush.pushRealtime("links", linkRegistry.list());
+            wsPush.pushLinks(linkRegistry.list());
         } catch (Exception ex) {
             log.warn("链路状态推送失败：{}", ex.getMessage());
         }

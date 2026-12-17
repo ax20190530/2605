@@ -16,7 +16,7 @@ import {computed, watch, ref,onMounted,onBeforeUnmount} from 'vue'
 import {ElButton} from 'element-plus'
 import SpectrumViewer from './SpectrumViewer.vue'
 import FrequencyField from './FrequencyField.vue'
-import {signalsFor,signalsAll,operationLog,selectedSignalId,spectrumRf,sessionReady} from './session'
+import {signalsAll,operationLog,selectedSignalId,spectrumRf,sessionReady,onSpectrumFrame} from './session'
 const panel=ref<HTMLElement>(), viewer=ref<InstanceType<typeof SpectrumViewer>>()
 const props=defineProps<{channels:{id:number,start:number,end:number}[];fill?:boolean}>()
 const rf=ref(props.channels[0].id)
@@ -64,29 +64,21 @@ watch(full,on=>{
 })
 function fullscreen(){full.value=!full.value}
 function onKeydown(e:KeyboardEvent){if(e.key==='Escape'&&full.value)full.value=false}
-onMounted(()=>document.addEventListener('keydown',onKeydown))
-onBeforeUnmount(()=>document.removeEventListener('keydown',onKeydown))
-let timer:number,sequence=0
-/* 在主峰两侧叠加次峰，并在通道频段内模拟多处杂散波峰 */
-const peaks=computed(()=>{
- const list=signalsFor(rf.value)
- const spurs=list.flatMap(s=>[-2.05,-1.3,1.35,2.1].map((k,j)=>({
-   freq:s.freq+k*s.bw,
-   bw:Math.max(s.bw*0.35,60),
-   level:s.level-8-j*3
- })))
- const b=band.value,start=b.center-b.span/2
- const spurGrid=[[0.12,0.018,-72],[0.27,0.012,-78],[0.44,0.02,-74],[0.61,0.01,-82],[0.78,0.016,-76],[0.9,0.012,-80]]
-   .map(([k,w,lv])=>({freq:(start+k*b.span)*1000,bw:b.span*1000*w,level:lv}))
- return list.concat(spurs,spurGrid)
+let unsubscribeSpectrum:(()=>void)|undefined
+onMounted(()=>{
+ document.addEventListener('keydown',onKeydown)
+ /* 频谱帧改由 /ws/spectrum 推送，前端只负责按当前射频通道筛选并绘制 */
+ unsubscribeSpectrum=onSpectrumFrame((frames:any[])=>{
+   if(!panel.value?.getClientRects().length)return
+   const frame=frames.find(item=>item.rf===rf.value)
+   if(!frame||!Array.isArray(frame.amplitudes))return
+   try{viewer.value?.pushFrame({sequence:frame.sequence,timestampMs:frame.timestampMs,amplitudes:frame.amplitudes})}catch{/* 视窗重建瞬间帧不连续，跳过等待下一帧 */}
+ })
 })
-onMounted(()=>{timer=window.setInterval(()=>{
- if(!panel.value?.getClientRects().length)return
- const signals=peaks.value
- const amplitudes=options.value.frequencyKHz.map(f=>signals.reduce((level,s)=>Math.max(level,s.level-8*((f-s.freq)/Math.max(s.bw,60))**2),-96+Math.random()*2))
- viewer.value?.pushFrame({sequence:++sequence,timestampMs:Date.now(),amplitudes})
-},100)})
-onBeforeUnmount(()=>clearInterval(timer))
+onBeforeUnmount(()=>{
+ document.removeEventListener('keydown',onKeydown)
+ unsubscribeSpectrum?.()
+})
 </script>
 <style scoped>
 .spectrum-panel.fill{height:100%;min-height:0}

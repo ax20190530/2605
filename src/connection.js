@@ -24,7 +24,17 @@ export const conn = reactive({
   lastDataAt: 0,
   offlineSince: 0,
   toast: null, // {id, kind:'error'|'ok'|'info', text}
-  ws: {audit: false, parse: false, realtime: false}
+  /* 各独立 WebSocket 端点连接状态，键名与 openLiveSocket 从路径末段解析的名称一致 */
+  ws: {
+    parse: false,
+    spectrum: false,
+    signals: false,
+    'recon-log': false,
+    channel: false,
+    packet: false,
+    ops: false,
+    links: false
+  }
 })
 
 /* 请求失败即判定中断，立即清空页面上来自后端的数据，由恢复流程重新加载 */

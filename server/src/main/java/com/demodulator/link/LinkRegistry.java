@@ -27,7 +27,7 @@ public class LinkRegistry {
         DESCRIPTORS.put("channel", new String[] {"通道数据", "TCP", "10.10.20.31:9103"});
         DESCRIPTORS.put("packet", new String[] {"报文结果", "TCP", "10.10.20.31:9105"});
         DESCRIPTORS.put("parse", new String[] {"报文解析", "WebSocket", "ws://localhost:8080/ws/parse"});
-        DESCRIPTORS.put("audit", new String[] {"自动侦察日志", "WebSocket", "ws://localhost:8080/ws/audit"});
+        DESCRIPTORS.put("audit", new String[] {"自动侦察日志", "WebSocket", "ws://localhost:8080/ws/recon-log"});
         DESCRIPTORS.put("command", new String[] {"配置下发", "TCP", "10.10.20.31:9104"});
     }
 

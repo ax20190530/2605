@@ -5,16 +5,17 @@
         <div class="bar">
           <h2>实时频谱瀑布图</h2>
           <div class="actions">
-            <small>点击添加 Mark（最多 5 条） · 拖动轴刻度平移 · 框外单击取消测量 · 拖框测量 · Alt + 拖选缩放</small>
+            <span class="curves">
+              <label v-for="([name,color], i) in series" :key="name" :style="{color}">
+                <input type="checkbox" v-model="shown[i]" @change="plot?.draw()"> {{ name }}
+              </label>
+            </span>
             <button v-if="!externalWaterControl" type="button" :aria-expanded="waterVisible" @click="toggleWater">{{ waterVisible ? '隐藏瀑布图' : '显示瀑布图' }}</button>
-            <button type="button" :disabled="!hasFrame" @click="plot?.reset()">复位双轴</button>
+            <button type="button" class="text-btn" :disabled="!hasFrame" @click="plot?.reset()">复位双轴</button>
             <slot name="channel" />
           </div>
         </div>
-        <div class="curves">
-          <label v-for="([name,color], i) in series" :key="name" :style="{color}">
-            <input type="checkbox" v-model="shown[i]" @change="plot?.draw()"> {{ name }}
-          </label>
+        <div v-if="notice" class="curves">
           <small>{{ notice }}</small>
         </div>
         <div class="marks">
@@ -58,7 +59,7 @@ const hasFrame = ref(false)
 const notice = ref('')
 const marks = shallowReactive(new Map())
 const selected = ref([])
-const series = [['当前','#ffe33b'],['最大保持','#ff7497'],['最小保持','#65b6ff'],['平均保持','#70dea6']]
+const series = [['实时','#ffe33b'],['最大保持','#ff7497'],['最小保持','#65b6ff'],['平均保持','#70dea6']]
 const shown = ref([true,false,false,false])
 let plot
 let nextMark = 1
@@ -622,6 +623,8 @@ input { accent-color: currentColor; }
 .marks { gap: 6px; margin-bottom: 5px; }
 .marks:not(:empty) { margin-top: 9px; }
 button { background: #203744; color: #edfaff; border: 1px solid #46616d; border-radius: 5px; padding: 7px 14px; cursor: pointer; }
+.text-btn { background: transparent; border: none; padding: 0; margin-left: 8px; font-size: smaller; color: #acc0cd; }
+.text-btn:hover:not(:disabled) { color: #edfaff; }
 .marks button { font-size: 11px; line-height: 16px; padding: 1px 5px; }
 button:disabled { opacity: .45; cursor: default; }
 .axis { font: 13px ui-monospace, monospace; }
