@@ -36,6 +36,7 @@ public class ChannelService {
         public Long freq;
         public Integer gain;
         public Long sRate;
+        public String type;
 
         public ChannelUpdateRequest() {
         }
@@ -55,6 +56,10 @@ public class ChannelService {
         public Long sRate() {
             return sRate;
         }
+
+        public String type() {
+            return type;
+        }
     }
 
     public List<Channel> list() {
@@ -66,21 +71,31 @@ public class ChannelService {
                 .orElseThrow(() -> new BusinessException("通道 " + ch + " 不存在"));
     }
 
-    /** 通道参数更新：频点为空视为释放通道 */
+    /** 通道参数更新：频点为空视为关闭/释放通道，带关闭前参数下发 enable=false */
     @Transactional
     public Channel update(int ch, ChannelUpdateRequest request) {
         Channel channel = get(ch);
         Long freq = request.freq();
-        channel.setFreq(freq);
         if (freq != null) {
+            channel.setFreq(freq);
             Integer rf = request.rf();
             channel.setRf(rf == null ? channel.getRf() : String.valueOf(rf));
             channel.setGain(request.gain() == null ? 0 : request.gain());
             channel.setSRate(request.sRate());
+            if (request.type() != null && !request.type().trim().isEmpty()) {
+                channel.setType(request.type().trim());
+            }
             String carrier = matchCarrier(channel.getRf());
             channel.setBitRate(request.sRate() == null ? null : request.sRate() * bitsPerSymbol(carrier));
             fillQuality(channel);
         } else {
+            if (channel.getFreq() != null) {
+                /* 频点清空即关闭通道：同步下发 enable=false，仅 TCP 下发成功才允许清空通道 */
+                String error = deviceCommandService.sendChannelCommand(channel, false);
+                if (error != null) {
+                    throw new BusinessException("通道 " + ch + " 关闭通道下发失败：" + error);
+                }
+            }
             reset(channel);
         }
         Channel saved = channelRepository.save(channel);
@@ -102,6 +117,11 @@ public class ChannelService {
         Channel channel = get(ch);
         if (channel.getFreq() == null) {
             throw new BusinessException("通道 " + ch + " 已处于空闲状态");
+        }
+        /* 关闭通道：同步下发 enable=false，仅 TCP 下发成功才清空通道；失败保持原配置 */
+        String error = deviceCommandService.sendChannelCommand(channel, false);
+        if (error != null) {
+            throw new BusinessException("通道 " + ch + " 关闭通道下发失败：" + error);
         }
         reset(channel);
         Channel saved = channelRepository.save(channel);
@@ -211,6 +231,11 @@ public class ChannelService {
         channel.setDemod(false);
         channel.setDecode(false);
         channel.setDdc(false);
+        channel.setCarrier(null);
+        channel.setSpec(null);
+        channel.setFrame(null);
+        channel.setSnr(null);
+        channel.setLevel(null);
     }
 
     private int parseOffset(String offset) {

@@ -14,6 +14,8 @@ public class DeviceTcpProperties {
     private int port = 9104;
     private int connectTimeoutMs = 1500;
     private int readTimeoutMs = 1500;
+    /** 长连接探活/重连周期（毫秒），默认 3000 */
+    private int reconnectIntervalMs = 3000;
 
     public String getHost() {
         return host;
@@ -45,6 +47,14 @@ public class DeviceTcpProperties {
 
     public void setReadTimeoutMs(int readTimeoutMs) {
         this.readTimeoutMs = readTimeoutMs;
+    }
+
+    public int getReconnectIntervalMs() {
+        return reconnectIntervalMs;
+    }
+
+    public void setReconnectIntervalMs(int reconnectIntervalMs) {
+        this.reconnectIntervalMs = reconnectIntervalMs;
     }
 
     /** 展示用端点字符串 host:port */

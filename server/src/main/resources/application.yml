@@ -37,6 +37,10 @@ logging:
   level:
     root: info
     com.demodulator: info
+  charset:
+    # 板卡 rootfs 默认 locale 为 ASCII 时，强制日志按 UTF-8 输出，避免中文变成 ???
+    console: UTF-8
+    file: UTF-8
 
 # 设备 TCP 下发地址（通道参数下发等指令的 Socket 连接目标，可按环境自定义）
 device:
@@ -45,3 +49,4 @@ device:
     port: ${DEVICE_TCP_PORT:9104}
     connect-timeout-ms: 1500
     read-timeout-ms: 1500
+    reconnect-interval-ms: 3000

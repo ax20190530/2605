@@ -74,6 +74,22 @@ public class Channel {
     @Column(name = "decode")
     private Boolean decode = false;
 
+    /** 以下字段由设备 TCP 实时推送更新，用于控守通道列表展示 */
+    @Column(name = "carrier", length = 32)
+    private String carrier;
+
+    @Column(name = "channel_spec", length = 32)
+    private String spec;
+
+    @Column(name = "frame_type", length = 16)
+    private String frame;
+
+    @Column(name = "snr")
+    private Double snr;
+
+    @Column(name = "level")
+    private Double level;
+
     @Column(name = "ddc")
     private Boolean ddc = false;
 
@@ -291,5 +307,45 @@ public class Channel {
 
     public void setTimeMin(Integer timeMin) {
         this.timeMin = timeMin;
+    }
+
+    public String getCarrier() {
+        return carrier;
+    }
+
+    public void setCarrier(String carrier) {
+        this.carrier = carrier;
+    }
+
+    public String getSpec() {
+        return spec;
+    }
+
+    public void setSpec(String spec) {
+        this.spec = spec;
+    }
+
+    public String getFrame() {
+        return frame;
+    }
+
+    public void setFrame(String frame) {
+        this.frame = frame;
+    }
+
+    public Double getSnr() {
+        return snr;
+    }
+
+    public void setSnr(Double snr) {
+        this.snr = snr;
+    }
+
+    public Double getLevel() {
+        return level;
+    }
+
+    public void setLevel(Double level) {
+        this.level = level;
     }
 }

@@ -142,6 +142,8 @@ const normChannel = c => ({
   frames: c.frames ?? 0, crc: c.crc ?? '-', offset: c.offset ?? '-', rf: c.rf ?? '-',
   embed: c.embed ?? '否', transec: c.transec ?? '否', secState: c.secState ?? '-',
   reserved: c.reserved ?? '-', demod: !!c.demod, decode: !!c.decode, ddc: !!c.ddc,
+  carrier: c.carrier ?? null, spec: c.spec ?? null, frame: c.frame ?? null,
+  snr: c.snr ?? null, level: c.level ?? null,
   path: c.path ?? '', filename: c.filename ?? '', storeMode: c.storeMode ?? 'size',
   sizeGB: c.sizeGB ?? 10, timeMin: c.timeMin ?? 30
 });
@@ -935,16 +937,45 @@ function renderSignalTable() {
       select(tr);
       const items = [
         {
-          label: '配置通道参数',
-          action: () => {
+          label: '通道参数下发',
+          action: async () => {
             const empty = channelData.find(c => c.freq == null);
-            openChannelModal({
-              ch: empty ? empty.ch : 0,
-              rf: sig.rf,
-              freq: sig.freq,
-              gain: 0,
-              sRate: (sig.sym || 10) * 1000
-            });
+            if (!empty) {
+              pushLog('通道配置', 'WARN', `信号 ${sig.id} 配置失败：无空闲通道可配置`);
+              return;
+            }
+            const freq = sig.freq;
+            const sRate = (sig.sym || 10) * 1000;
+            const targetType = sRate > 10000 ? '高速' : '低速';
+            const ok = await confirmBox(
+              `确定将信号 ${sig.id}（载波频率 ${freq} kHz，AD通道 ${sig.rf}，符号速率 ${sig.sym} kbps，${targetType}通道）配置到控守通道 ${empty.ch} 并下发吗？`,
+              '通道参数下发'
+            );
+            if (!ok) return;
+            if (LIVE) {
+              try {
+                Object.assign(empty, normChannel(await api.channel.updateChannel(empty.ch, {
+                  rf: sig.rf,
+                  freq,
+                  gain: empty.gain ?? 0,
+                  sRate,
+                  type: targetType
+                })));
+                syncChannelViews();
+                pushLog('通道配置', 'INFO', `信号 ${sig.id} 已配置到控守通道 ${empty.ch}（频点 ${freq} kHz，${targetType}），已触发 TCP 下发`);
+              } catch (err) { apiFail('通道配置', err); }
+              return;
+            }
+            empty.type = targetType;
+            empty.rf = String(sig.rf);
+            empty.freq = freq;
+            empty.sRate = sRate;
+            empty.bitRate = sRate * ({BPSK:1, QPSK:2, '8PSK':3, '16APSK':4}[sig.carrier] || 2);
+            empty.ddc = true;
+            empty.demod = false;
+            empty.decode = false;
+            syncChannelViews();
+            pushLog('通道配置', 'INFO', `信号 ${sig.id} 已配置到控守通道 ${empty.ch}（频点 ${freq} kHz）`);
           }
         },
         { label: '查看星座图', action: () => openConstellation(sig) }
@@ -1268,7 +1299,16 @@ let selectedChannel = 1;
 
 function channelSignal(c) {
   const rfNum = c.rf === '-' ? null : +c.rf;
-  return rfNum ? (sigByRf[rfNum] || [])[0] : null;
+  const fallback = rfNum ? (sigByRf[rfNum] || [])[0] : null;
+  const hasOwn = ['carrier', 'spec', 'frame', 'snr', 'level']
+    .some(k => c[k] !== undefined && c[k] !== null && c[k] !== '');
+  if (!fallback && !hasOwn) return null;
+  const pick = k => (c[k] !== undefined && c[k] !== null && c[k] !== '')
+    ? c[k] : (fallback ? fallback[k] : null);
+  return {
+    carrier: pick('carrier'), spec: pick('spec'), frame: pick('frame'),
+    snr: pick('snr'), level: pick('level')
+  };
 }
 
 function renderChannelConstellation() {
@@ -1365,7 +1405,7 @@ async function closeChannel(c) {
       Object.assign(c, normChannel(await api.channel.closeChannel(c.ch)));
       syncChannelViews();
       return;
-    } catch (err) { apiFail('通道配置', err); }
+    } catch (err) { apiFail('通道配置', err); return; }
   }
   Object.assign(c, {
     freq: null, sRate: null, bitRate: null, gain: 0,
@@ -1565,7 +1605,7 @@ $('#modalOk').onclick = async () => {
       syncChannelViews();
       closeChannelModal();
       return;
-    } catch (err) { apiFail('通道配置', err); }
+    } catch (err) { apiFail('通道配置', err); return; }
   }
 
   c.freq    = freq;

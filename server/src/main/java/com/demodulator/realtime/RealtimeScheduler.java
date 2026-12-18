@@ -96,11 +96,11 @@ public class RealtimeScheduler {
         }
     }
 
-    /** 通道实时数据：刷新帧计数/频偏并经 /ws/channel 广播全量 24 路快照 */
+    /** 通道实时快照：数据由设备 TCP 推送更新（ChannelTcpSnapshotListener），这里定期广播全量 24 路 */
     @Scheduled(fixedDelay = 5_000L, initialDelay = 2_000L)
     public void pushChannels() {
         try {
-            List<Channel> channels = channelService.tick();
+            List<Channel> channels = channelService.list();
             linkRegistry.touch("channel");
             wsPush.pushChannel(channels);
         } catch (Exception ex) {
